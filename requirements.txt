@@ -1,0 +1,9 @@
+flask
+pystray
+pillow
+pywin32
+pywinauto
+sqlcipher3-wheels
+cryptography
+requests
+anthropic

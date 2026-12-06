@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>톡비서</title>
+<style>
+:root{--ink:#111;--mute:#666;--line:#ddd;--y:#FEE500;--bg:#fff;--warn:#b00020}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink);background:var(--bg);font-size:16px;line-height:1.5}
+header{position:sticky;top:0;background:var(--bg);border-bottom:2px solid var(--ink);padding:12px 16px 0;z-index:2}
+h1{font-size:20px;margin:0 0 8px;letter-spacing:-.02em}
+nav{display:flex;gap:0}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 0;font:inherit;font-weight:600;color:var(--mute);cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+main{padding:16px;max-width:640px;margin:0 auto}
+.mute{color:var(--mute);font-size:14px}
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.kpi div{border:1px solid var(--ink);border-radius:8px;padding:12px}
+.kpi b{display:block;font-size:26px}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+.card .meta{color:var(--mute);font-size:13px;margin-top:4px}
+.pill{display:inline-block;border:1px solid var(--ink);border-radius:999px;padding:0 8px;font-size:12px;margin-right:4px}
+.pill.d{background:var(--ink);color:#fff}
+h2{font-size:17px;margin:20px 0 6px}
+input[type=search],textarea{width:100%;border:1px solid var(--ink);border-radius:8px;padding:10px;font:inherit}
+textarea{min-height:120px;resize:vertical}
+.rooms{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+.rooms button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px;font:inherit;cursor:pointer}
+.rooms button[aria-pressed=true]{background:var(--ink);color:#fff}
+.btn{display:inline-block;border:1px solid var(--ink);background:#fff;border-radius:8px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer}
+.btn.y{background:var(--y)}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.box{border:2px solid var(--ink);border-radius:8px;padding:12px;margin:12px 0}
+.err{border-color:var(--warn);color:var(--warn)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>톡비서 <span class="mute" id="stamp"></span></h1>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="today">오늘</button>
+    <button role="tab" aria-selected="false" data-tab="todo">할 일</button>
+    <button role="tab" aria-selected="false" data-tab="plan">일정</button>
+    <button role="tab" aria-selected="false" data-tab="send">보내기</button>
+  </nav>
+</header>
+<main>
+  <div id="state" class="box" role="status">불러오는 중…</div>
+
+  <section id="tab-today" role="tabpanel">
+    <div class="kpi">
+      <div><b id="k-msgs">-</b>오늘 대화</div><div><b id="k-rooms">-</b>오늘 대화한 방</div>
+      <div><b id="k-todo">-</b>할 일</div><div><b id="k-plan">-</b>다가오는 일정</div>
+    </div>
+    <div class="mute" id="k-sync"></div>
+    <h2>가까운 할 일</h2><div id="today-todo"></div>
+    <h2>다가오는 일정</h2><div id="today-plan"></div>
+  </section>
+
+  <section id="tab-todo" role="tabpanel" class="hidden"><div id="todo-list"></div></section>
+  <section id="tab-plan" role="tabpanel" class="hidden"><div id="plan-list"></div></section>
+
+  <section id="tab-send" role="tabpanel" class="hidden">
+    <p class="mute">여기서 쓴 글은 PC 톡비서로 넘어가 카톡 입력창에 <b>초안으로만</b> 뜹니다. 실제 보내기(엔터)는 PC에서 직접 하세요.</p>
+    <label for="q"><b>1. 방 고르기</b></label>
+    <input type="search" id="q" placeholder="방 이름 검색" autocomplete="off">
+    <div class="rooms" id="rooms" role="listbox" aria-label="방 목록"></div>
+    <div class="mute" id="picked">고른 방 없음</div>
+    <h2><label for="msg">2. 보낼 글</label></h2>
+    <textarea id="msg" maxlength="1000" placeholder="1~1000자"></textarea>
+    <div class="mute"><span id="cnt">0</span>/1000</div>
+    <div class="row"><button class="btn y" id="go" disabled>PC로 보내기</button></div>
+    <div id="confirm" class="box hidden">
+      <b>확인해 주세요</b>
+      <p id="confirm-text" style="white-space:pre-wrap"></p>
+      <p class="mute">PC에서 [카톡에 초안 띄우기]를 눌러야 입력창에 들어가고, 엔터는 직접 누르셔야 보내집니다.</p>
+      <div class="row"><button class="btn y" id="yes">네, PC로 넘기기</button><button class="btn" id="no">고치기</button></div>
+    </div>
+    <div id="sendres" class="box hidden" role="status"></div>
+  </section>
+</main>
+<script>
+const API = "";  // app.py 주소(같은 미니앱이면 비워 둠)
+const KIND = {request: "요청받은 일", promise: "내가 약속한 일", event: "일정"};
+let DATA = null, ROOM = "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("[role=tabpanel]").forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + b.dataset.tab));
+});
+
+function card(i) {
+  const when = i.due_date ? `<span class="pill d">${esc(i.due_date.slice(5).replace("-", "/"))}${i.due_time ? " " + esc(i.due_time) : ""}</span>` : "";
+  return `<div class="card">${when}<span class="pill">${esc(KIND[i.kind] || i.kind)}</span>
+    <div>${esc(i.text)}</div><div class="meta">${esc(i.room || "직접 추가")}${i.place ? " · " + esc(i.place) : ""}</div></div>`;
+}
+const list = (arr, empty) => arr.length ? arr.map(card).join("") : `<p class="mute">${empty}</p>`;
+
+function setState(msg, err) {
+  const s = $("#state");
+  s.classList.toggle("hidden", !msg);
+  s.classList.toggle("err", !!err);
+  s.textContent = msg || "";
+}
+
+async function load() {
+  setState("불러오는 중…");
+  try {
+    const r = await fetch(API + "api/data");
+    const d = await r.json();
+    if (!d.ok) return setState(d.error || "불러오지 못했어요", true);
+    DATA = d;
+    const s = d.summary || {};
+    $("#stamp").textContent = s.synced_at ? "PC 동기화 " + s.synced_at.slice(5, 16).replace("T", " ") : "";
+    $("#k-msgs").textContent = s.msgs_today ?? "-";
+    $("#k-rooms").textContent = s.rooms_today ?? "-";
+    $("#k-todo").textContent = d.todo.length;
+    $("#k-plan").textContent = d.plan.length;
+    $("#k-sync").textContent = (s.last_collect ? "마지막 수집 " + s.last_collect.slice(5, 16).replace("T", " ") : "") + (d.trimmed ? " · 항목이 많아 일부만 보여요" : "");
+    $("#today-todo").innerHTML = list(d.todo.slice(0, 5), "남은 할 일이 없어요.");
+    $("#today-plan").innerHTML = list(d.plan.slice(0, 5), "다가오는 일정이 없어요.");
+    $("#todo-list").innerHTML = list(d.todo, "남은 할 일이 없어요.");
+    $("#plan-list").innerHTML = list(d.plan, "다가오는 일정이 없어요.");
+    rooms();
+    setState(d.bad ? `풀지 못한 항목 ${d.bad}개(열쇠가 바뀌었으면 VIEW_KEY를 새로 넣어 주세요)` : "", !!d.bad);
+  } catch (e) {
+    setState("연결하지 못했어요. 잠시 뒤 다시 열어 주세요.", true);
+  }
+}
+
+function rooms() {
+  const q = $("#q").value.trim();
+  const all = (DATA && DATA.rooms) || [];
+  const hit = all.filter(n => !q || n.includes(q)).slice(0, 80);
+  $("#rooms").innerHTML = hit.length ? hit.map(n => `<button role="option" aria-pressed="${n === ROOM}" data-n="${esc(n)}">${esc(n)}</button>`).join("")
+    : `<p class="mute" style="padding:10px">${all.length ? "맞는 방이 없어요." : "보낼 수 있는 방이 아직 없어요."}</p>`;
+  $("#rooms").querySelectorAll("button").forEach(b => b.onclick = () => { ROOM = b.dataset.n; $("#picked").textContent = "고른 방: " + ROOM; rooms(); check(); });
+}
+function check() {
+  const n = $("#msg").value.trim().length;
+  $("#cnt").textContent = $("#msg").value.length;
+  $("#go").disabled = !(ROOM && n >= 1 && n <= 1000);
+}
+$("#q").oninput = rooms;
+$("#msg").oninput = check;
+$("#go").onclick = () => {
+  $("#confirm-text").textContent = `[${ROOM}]\n${$("#msg").value}`;
+  $("#confirm").classList.remove("hidden");
+  $("#sendres").classList.add("hidden");
+};
+$("#no").onclick = () => $("#confirm").classList.add("hidden");
+$("#yes").onclick = async () => {
+  $("#yes").disabled = true;
+  const res = $("#sendres");
+  try {
+    const r = await fetch(API + "api/send", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({room: ROOM, text: $("#msg").value})});
+    const d = await r.json();
+    res.textContent = d.ok ? d.message : (d.error || "넘기지 못했어요");
+    res.classList.toggle("err", !d.ok);
+    if (d.ok) { $("#msg").value = ""; check(); }
+  } catch (e) {
+    res.textContent = "연결하지 못했어요. 글은 그대로 두었으니 다시 눌러 주세요.";
+    res.classList.add("err");
+  }
+  res.classList.remove("hidden");
+  $("#confirm").classList.add("hidden");
+  $("#yes").disabled = false;
+};
+load();
+</script>
+</body>
+</html>

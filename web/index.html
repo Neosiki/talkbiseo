@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>톡비서</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="톡비서">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{--ink:#111;--mute:#666;--line:#ddd;--y:#FEE500;--bg:#fff;--warn:#b00020}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink);background:var(--bg);font-size:16px;line-height:1.5}
+header{position:sticky;top:0;background:var(--bg);border-bottom:2px solid var(--ink);padding:calc(12px + env(safe-area-inset-top)) 16px 0;z-index:2}
+main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:0 0 8px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px}
+h1 .mute{font-weight:400}
+nav{display:flex}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 0;font:inherit;font-weight:600;color:var(--mute);cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+main{padding:16px;max-width:640px;margin:0 auto}
+.mute{color:var(--mute);font-size:14px}
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.kpi div{border:1px solid var(--ink);border-radius:8px;padding:12px}
+.kpi b{display:block;font-size:26px}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+.card .meta{color:var(--mute);font-size:13px;margin-top:4px}
+.pill{display:inline-block;border:1px solid var(--ink);border-radius:999px;padding:0 8px;font-size:12px;margin-right:4px}
+.pill.d{background:var(--ink);color:#fff}
+h2{font-size:17px;margin:20px 0 6px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input[type=search],input[type=text],input[type=password],textarea{width:100%;border:1px solid var(--ink);border-radius:8px;padding:10px;font:inherit}
+textarea{min-height:120px;resize:vertical}
+.rooms{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+.rooms button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px;font:inherit;cursor:pointer}
+.rooms button[aria-pressed=true]{background:var(--ink);color:#fff}
+.btn{display:inline-block;border:1px solid var(--ink);background:#fff;border-radius:8px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;color:var(--ink)}
+.btn.y{background:var(--y)}
+.btn:disabled{opacity:.4;cursor:default}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.box{border:2px solid var(--ink);border-radius:8px;padding:12px;margin:12px 0}
+.err{border-color:var(--warn);color:var(--warn)}
+.hidden{display:none !important}
+.check{display:flex;gap:8px;align-items:center;font-weight:400}
+</style>
+</head>
+<body>
+<header>
+  <h1>톡비서 <span class="mute" id="stamp"></span></h1>
+  <nav role="tablist" id="nav" class="hidden">
+    <button role="tab" aria-selected="true" data-tab="today">오늘</button>
+    <button role="tab" aria-selected="false" data-tab="todo">할 일</button>
+    <button role="tab" aria-selected="false" data-tab="plan">일정</button>
+    <button role="tab" aria-selected="false" data-tab="send">보내기</button>
+  </nav>
+</header>
+<main>
+  <!-- 열쇠 입력 -->
+  <section id="setup" class="hidden">
+    <p>처음 한 번 열쇠를 넣어 주세요. 열쇠는 이 브라우저 안에만 두고 어디로도 보내지 않습니다. 데이터는 Supabase에서 암호문으로 받아 이 화면에서만 풉니다.</p>
+    <form id="keyform" autocomplete="off">
+      <label for="f-url">Supabase 주소</label>
+      <input type="text" id="f-url" placeholder="https://xxxx.supabase.co" inputmode="url" spellcheck="false">
+      <label for="f-pub">Publishable key</label>
+      <input type="password" id="f-pub" autocomplete="off" placeholder="sb_publishable_…" spellcheck="false">
+      <label for="f-view">보기 열쇠(view_key)</label>
+      <input type="password" id="f-view" autocomplete="off" spellcheck="false">
+      <label for="f-queue">대기열 열쇠(queue_key)</label>
+      <input type="password" id="f-queue" autocomplete="off" spellcheck="false">
+      <label class="check"><input type="checkbox" id="f-remember"> 이 기기에 기억(내 기기에서만 켜세요)</label>
+      <div class="mute">Supabase 주소와 Publishable key: Supabase → Project Settings → API Keys. 보기 열쇠·대기열 열쇠: PC 톡비서 설정 → [휴대폰용 열쇠 보기]. Secret key는 넣지 마세요.</div>
+      <div class="row"><button class="btn y" type="submit">열기</button></div>
+    </form>
+    <div id="setup-err" class="box err hidden" role="alert"></div>
+  </section>
+
+  <div id="state" class="box hidden" role="status"></div>
+
+  <section id="tab-today" role="tabpanel" class="hidden">
+    <div class="kpi">
+      <div><b id="k-msgs">-</b>오늘 대화</div><div><b id="k-rooms">-</b>오늘 대화한 방</div>
+      <div><b id="k-todo">-</b>할 일</div><div><b id="k-plan">-</b>다가오는 일정</div>
+    </div>
+    <div class="mute" id="k-sync"></div>
+    <h2>가까운 할 일</h2><div id="today-todo"></div>
+    <h2>다가오는 일정</h2><div id="today-plan"></div>
+  </section>
+  <section id="tab-todo" role="tabpanel" class="hidden"><div id="todo-list"></div></section>
+  <section id="tab-plan" role="tabpanel" class="hidden"><div id="plan-list"></div></section>
+  <section id="tab-send" role="tabpanel" class="hidden">
+    <p class="mute">여기서 쓴 글은 PC 톡비서로 넘어가 카톡 입력창에 <b>초안으로만</b> 뜹니다. PC에서 확인 후 직접 보내세요(엔터).</p>
+    <label for="q">1. 방 고르기</label>
+    <input type="search" id="q" placeholder="방 이름 검색" autocomplete="off">
+    <div class="rooms" id="rooms" role="listbox" aria-label="방 목록"></div>
+    <div class="mute" id="picked">고른 방 없음</div>
+    <label for="msg">2. 보낼 글</label>
+    <textarea id="msg" maxlength="1000" placeholder="1~1000자"></textarea>
+    <div class="mute"><span id="cnt">0</span>/1000</div>
+    <div class="row"><button class="btn y" id="go" disabled>PC로 보내기</button></div>
+    <div id="confirm" class="box hidden">
+      <b>확인해 주세요</b>
+      <p id="confirm-text" style="white-space:pre-wrap"></p>
+      <p class="mute">PC 톡비서 '보내기' 화면에서 [카톡에 초안 띄우기]를 눌러야 입력창에 들어가고, 엔터는 PC에서 직접 누르셔야 보내집니다.</p>
+      <div class="row"><button class="btn y" id="yes">네, PC로 넘기기</button><button class="btn" id="no">고치기</button></div>
+    </div>
+    <div id="sendres" class="box hidden" role="status"></div>
+  </section>
+
+  <div id="install" class="box hidden"><b>휴대폰에 앱으로 설치</b>
+    <div class="mute" id="install-how"></div>
+    <div class="row"><button class="btn y hidden" id="install-btn">앱으로 설치</button><button class="link" id="install-no">닫기</button></div></div>
+  <div class="row" id="foot"><button class="link hidden" id="reload">새로고침</button><button class="link hidden" id="forget">열쇠 지우기</button></div>
+</main>
+
+<script id="core">
+/* ===== 암호·Supabase 핵심(PC 톡비서·피클과 같은 형식) =====
+   AES-256-GCM, nonce 12바이트, cipher = 암호문+태그(16바이트), 둘 다 base64.
+   tb_items AAD = "tb_items:" + id, tb_queue AAD = "tb_queue". 평문은 UTF-8 JSON. 열쇠는 base64(32바이트). */
+const TB = (() => {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const b64e = u => { let s = ""; u.forEach(b => s += String.fromCharCode(b)); return btoa(s); };
+  const URL_RE = /^https:\/\/[a-z0-9-]+\.supabase\.co$/;
+
+  async function key(b64) {
+    let raw;
+    try { raw = b64d((b64 || "").trim()); } catch (e) { throw new Error("열쇠 형식이 맞지 않아요"); }
+    if (raw.length !== 32) throw new Error("열쇠 형식이 맞지 않아요(길이)");
+    return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+  async function unseal(k, cipher, nonce, aad) {
+    const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: b64d(nonce), additionalData: enc.encode(aad)}, k, b64d(cipher));
+    return JSON.parse(dec.decode(pt));
+  }
+  async function seal(k, obj, aad) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: enc.encode(aad)}, k, enc.encode(JSON.stringify(obj)));
+    return {cipher: b64e(new Uint8Array(ct)), nonce: b64e(iv)};
+  }
+  async function rest(cfg, method, path, body) {
+    const url = (cfg.url || "").trim().replace(/\/+$/, "");
+    if (!URL_RE.test(url)) throw new Error("Supabase 주소는 https://○○○.supabase.co 모양이어야 해요");
+    let r;
+    try {
+      r = await fetch(url + "/rest/v1/" + path, {method, headers: {"apikey": (cfg.pub || "").trim(), "Content-Type": "application/json", "Prefer": "return=minimal"},
+        body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store", referrerPolicy: "no-referrer"});
+    } catch (e) { const er = new Error("Supabase에 연결하지 못했어요(인터넷 연결을 확인해 주세요)"); er.net = true; throw er; }
+    if (r.status === 401 || r.status === 403) throw new Error("Publishable key가 맞지 않아요");
+    if (r.status === 404) throw new Error("Supabase 표가 없어요(setup.sql 실행 필요)");
+    if (!r.ok) throw new Error("Supabase 오류 " + r.status);
+    const t = await r.text();
+    return t ? JSON.parse(t) : null;
+  }
+  function todayKST() {
+    return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  }
+  async function loadAll(cfg) {
+    const vk = await key(cfg.view);
+    const rows = await rest(cfg, "GET", "tb_items?select=id,kind,cipher,nonce") || [];
+    const today = todayKST();
+    const out = {summary: {}, todo: [], plan: [], rooms: [], bad: 0, total: rows.length};
+    for (const r of rows) {
+      let d;
+      try { d = await unseal(vk, r.cipher, r.nonce, "tb_items:" + r.id); } catch (e) { out.bad++; continue; }
+      if (r.id === "summary") out.summary = d;
+      else if (r.id === "rooms") out.rooms = d.rooms || [];
+      else if (r.kind === "todo" || r.kind === "plan") {
+        if (d.due_date && d.due_date < today) continue;
+        out[r.kind].push(d);
+      }
+    }
+    if (rows.length && out.bad === rows.length) throw new Error("보기 열쇠가 맞지 않아요(하나도 풀리지 않음)");
+    const by = d => [d.due_date ? 0 : 1, d.due_date || "", d.due_time || ""].join("|");
+    out.todo.sort((a, b) => by(a) < by(b) ? -1 : 1);
+    out.plan.sort((a, b) => by(a) < by(b) ? -1 : 1);
+    return out;
+  }
+  async function send(cfg, rooms, room, text) {
+    if (!rooms.includes(room)) throw new Error("보낼 수 있는 방 목록에 없는 방이에요");
+    if (!text.trim() || text.length > 1000) throw new Error("글은 1~1000자로 써 주세요");
+    const qk = await key(cfg.queue);
+    const made_at = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19) + "+09:00";
+    const s = await seal(qk, {room, text, made_at}, "tb_queue");
+    await rest(cfg, "POST", "tb_queue", {cipher: s.cipher, nonce: s.nonce, status: "pending"});
+    return "PC로 넘겼어요. PC 톡비서 '보내기' 화면에서 [카톡에 초안 띄우기]를 눌러야 입력창에 들어가고, 보내기(엔터)는 PC에서 직접 하세요.";
+  }
+  return {loadAll, send, seal, unseal, key};
+})();
+</script>
+
+<script id="ui">
+const STORE_KEY = "talkbiseo.keys";
+const KIND = {request: "요청받은 일", promise: "내가 약속한 일", event: "일정"};
+let CFG = null, DATA = null, ROOM = "", LOADED = 0;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const show = (el, on) => el.classList.toggle("hidden", !on);
+
+function readCfg() {
+  for (const st of [sessionStorage, localStorage]) {
+    try { const v = JSON.parse(st.getItem(STORE_KEY) || "null"); if (v && v.url) return v; } catch (e) {}
+  }
+  return null;
+}
+function forget() {
+  sessionStorage.removeItem(STORE_KEY); localStorage.removeItem(STORE_KEY);
+  CFG = DATA = null; ROOM = "";
+  ["#f-pub", "#f-view", "#f-queue"].forEach(s => $(s).value = "");
+  setupScreen("열쇠를 지웠어요.");
+}
+function setupScreen(msg) {
+  show($("#setup"), true); show($("#nav"), false); show($("#reload"), false); show($("#forget"), false);
+  document.querySelectorAll("[role=tabpanel]").forEach(p => show(p, false));
+  show($("#state"), false);
+  $("#stamp").textContent = "";
+  const e = $("#setup-err"); e.textContent = msg || ""; show(e, !!msg);
+}
+function mainScreen() {
+  show($("#setup"), false); show($("#nav"), true); show($("#reload"), true); show($("#forget"), true);
+  const sel = document.querySelector("nav button[aria-selected=true]") || document.querySelector("nav button");
+  document.querySelectorAll("[role=tabpanel]").forEach(p => show(p, p.id === "tab-" + sel.dataset.tab));
+}
+function setState(msg, err) {
+  const s = $("#state"); s.textContent = msg || ""; s.classList.toggle("err", !!err); show(s, !!msg);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  mainScreen();
+});
+function card(i) {
+  const when = i.due_date ? `<span class="pill d">${esc(i.due_date.slice(5).replace("-", "/"))}${i.due_time ? " " + esc(i.due_time) : ""}</span>` : "";
+  return `<div class="card">${when}<span class="pill">${esc(KIND[i.kind] || i.kind)}</span>
+    <div>${esc(i.text)}</div><div class="meta">${esc(i.room || "직접 추가")}${i.place ? " · " + esc(i.place) : ""}</div></div>`;
+}
+const list = (arr, empty) => arr.length ? arr.map(card).join("") : `<p class="mute">${empty}</p>`;
+
+async function load() {
+  setState("불러오는 중…");
+  try {
+    const d = await TB.loadAll(CFG);
+    DATA = d;
+    mainScreen();
+    const s = d.summary || {};
+    $("#stamp").textContent = s.synced_at ? "PC 동기화 " + s.synced_at.slice(5, 16).replace("T", " ") : "";
+    $("#k-msgs").textContent = s.msgs_today ?? "-";
+    $("#k-rooms").textContent = s.rooms_today ?? "-";
+    $("#k-todo").textContent = d.todo.length;
+    $("#k-plan").textContent = d.plan.length;
+    $("#k-sync").textContent = s.last_collect ? "마지막 수집 " + s.last_collect.slice(5, 16).replace("T", " ") : "";
+    $("#today-todo").innerHTML = list(d.todo.slice(0, 5), "남은 할 일이 없어요.");
+    $("#today-plan").innerHTML = list(d.plan.slice(0, 5), "다가오는 일정이 없어요.");
+    $("#todo-list").innerHTML = list(d.todo, "남은 할 일이 없어요.");
+    $("#plan-list").innerHTML = list(d.plan, "다가오는 일정이 없어요.");
+    rooms();
+    setState(d.bad ? `풀지 못한 항목 ${d.bad}개(PC에서 열쇠를 바꿨다면 새 열쇠를 넣어 주세요)` : "", !!d.bad);
+    LOADED = Date.now();
+  } catch (e) {
+    if (e.net && DATA) { mainScreen(); setState(e.message + " — 지난 내용을 보여 드려요.", true); }
+    else if (e.net) { setupScreen(""); show($("#setup"), false); setState(e.message, true); show($("#reload"), true); show($("#forget"), true); }
+    else setupScreen(e.message || "불러오지 못했어요");
+  }
+}
+function rooms() {
+  const q = $("#q").value.trim(), all = (DATA && DATA.rooms) || [];
+  const hit = all.filter(n => !q || n.includes(q)).slice(0, 80);
+  $("#rooms").innerHTML = hit.length ? hit.map(n => `<button role="option" aria-pressed="${n === ROOM}" data-n="${esc(n)}">${esc(n)}</button>`).join("")
+    : `<p class="mute" style="padding:10px">${all.length ? "맞는 방이 없어요." : "보낼 수 있는 방이 아직 없어요."}</p>`;
+  $("#rooms").querySelectorAll("button").forEach(b => b.onclick = () => { ROOM = b.dataset.n; $("#picked").textContent = "고른 방: " + ROOM; rooms(); check(); });
+}
+function check() {
+  const n = $("#msg").value.trim().length;
+  $("#cnt").textContent = $("#msg").value.length;
+  $("#go").disabled = !(ROOM && n >= 1 && n <= 1000);
+}
+$("#q").oninput = rooms;
+$("#msg").oninput = check;
+$("#go").onclick = () => { $("#confirm-text").textContent = `[${ROOM}]\n${$("#msg").value}`; show($("#confirm"), true); show($("#sendres"), false); };
+$("#no").onclick = () => show($("#confirm"), false);
+$("#yes").onclick = async () => {
+  $("#yes").disabled = true;
+  const res = $("#sendres");
+  try {
+    res.textContent = await TB.send(CFG, DATA.rooms, ROOM, $("#msg").value);
+    res.classList.remove("err"); $("#msg").value = ""; check();
+  } catch (e) {
+    res.textContent = (e.message || "넘기지 못했어요") + " — 글은 그대로 두었어요.";
+    res.classList.add("err");
+  }
+  show(res, true); show($("#confirm"), false); $("#yes").disabled = false;
+};
+$("#keyform").onsubmit = ev => {
+  ev.preventDefault();
+  CFG = {url: $("#f-url").value.trim().replace(/\/+$/, ""), pub: $("#f-pub").value.trim(), view: $("#f-view").value.trim(), queue: $("#f-queue").value.trim()};
+  sessionStorage.removeItem(STORE_KEY); localStorage.removeItem(STORE_KEY);
+  ($("#f-remember").checked ? localStorage : sessionStorage).setItem(STORE_KEY, JSON.stringify(CFG));
+  load();
+};
+$("#forget").onclick = forget;
+$("#reload").onclick = load;
+CFG = readCfg();
+if (CFG) load(); else setupScreen("");
+
+/* ----- 앱(PWA) ----- */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+// 앱을 다시 열면(1분 넘게 지났으면) 새로 불러오기
+document.addEventListener("visibilitychange", () => { if (!document.hidden && CFG && Date.now() - LOADED > 60e3) load(); });
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let deferred = null;
+const hidInstall = () => { try { return localStorage.getItem("talkbiseo.noinstall") === "1"; } catch (e) { return false; } };
+$("#install-no").onclick = () => { show($("#install"), false); try { localStorage.setItem("talkbiseo.noinstall", "1"); } catch (e) {} };
+window.addEventListener("beforeinstallprompt", ev => {
+  ev.preventDefault(); deferred = ev;
+  if (standalone || hidInstall()) return;
+  $("#install-how").textContent = "홈 화면에 아이콘이 생기고, 주소창 없이 앱처럼 열립니다.";
+  show($("#install-btn"), true); show($("#install"), true);
+});
+$("#install-btn").onclick = async () => {
+  if (!deferred) return;
+  deferred.prompt(); await deferred.userChoice.catch(() => {}); deferred = null; show($("#install"), false);
+};
+window.addEventListener("appinstalled", () => show($("#install"), false));
+if (!standalone && !hidInstall() && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+  $("#install-how").textContent = "Safari 아래 [공유] 버튼 → [홈 화면에 추가]를 누르면 앱처럼 열립니다.";
+  show($("#install"), true);
+}
+</script>
+</body>
+</html>

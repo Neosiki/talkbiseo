@@ -1,0 +1,17 @@
+# 절대 올리지 않을 것: 데이터·열쇠·빌드 결과
+app/data/
+data/
+*.db
+*.sqlite*
+settings.json
+config.json
+*.key
+.env
+app/build*/
+app/dist*/
+app/output/
+__pycache__/
+*.pyc
+*.bak*
+*.PNG
+*.jpg
